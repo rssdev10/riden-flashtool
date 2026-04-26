@@ -9,6 +9,9 @@ on:
 permissions:
   contents: write
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   build:
     name: ${{ matrix.platform.os_name }} with rust ${{ matrix.toolchain }}
@@ -45,7 +48,7 @@ jobs:
         toolchain:
           - stable
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install dependencies (Linux)
         if: startsWith(matrix.platform.os_name, 'Linux')
@@ -83,7 +86,7 @@ jobs:
       # Only upload as GitHub Release asset if this is a release event
       - name: Release zip archive and SHA-256 checksum to GitHub
         if: github.event_name == 'release'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             target/${{ matrix.platform.target }}/release/${{ matrix.platform.bin }}.zip
@@ -92,7 +95,7 @@ jobs:
       # For manual runs, upload as workflow artifact for download
       - name: Upload artifact for manual download
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.platform.bin }}.zip
           path: target/${{ matrix.platform.target }}/release/${{ matrix.platform.bin }}.zip

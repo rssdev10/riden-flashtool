@@ -1,8 +1,9 @@
 [package]
 name = "riden-flashtool"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
-description = "Riden RD60xx Firmware Flash Tool"
+description = "Riden RD60xx Firmware Flash & Calibration Tool"
+license = "MIT"
 
 [[bin]]
 name = "riden-flashtool"
@@ -10,8 +11,12 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1.0"
-clap = { version = "3.0", features = ["derive"] }
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4.5", features = ["derive"] }
 colored = "2.0"
+dialoguer = "0.11"
 indicatif = "0.17"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 serialport = "4.7.0"
 tabled = "0.12.2"

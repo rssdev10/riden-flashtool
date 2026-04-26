@@ -1,19 +1,33 @@
-# 🔧 Riden Flash Tool - riden-flashtool
-**Rust-based firmware tool for Riden RD60xx Power Supplies**
+# 🔧 Riden Flash & Calibration Tool
+
+Rust CLI for Riden RD60xx power supplies: firmware flashing, calibration,
+RTC sync, and memory-preset import/export.
 
 Cross-platform tool for flashing firmware on Riden power supply units.  
-> 🦀 Rust implementation derived from [tjko/riden-flashtool](https://github.com/tjko/riden-flashtool/)
+
+Originally derived from [tjko/riden-flashtool](https://github.com/tjko/riden-flashtool/).
+Calibration workflow inspired by [simeonmiteff/cal-riden-psu](https://github.com/simeonmiteff/cal-riden-psu)
+and [fdi.sk/posts/riden-cal](https://fdi.sk/posts/riden-cal/).
 
 ## 📋 Supported Models
-**RD6006** • **RD6006P** • **RD6006W** • **RD6012** • **RD6012P** • **RD6018** • **RD6024** • **RD6030**
+RD6006, RD6006P, RD6006W, RD6012, RD6012P, RD6018, RD6024, RD6030.
+
+The tool keeps a device table with model-specific voltage/current limits and
+register decimal scaling so calibration and memory preset JSON files use real
+units instead of raw register values.
 
 ## ✨ Features
-- 🔄 Firmware flashing via serial port
-- 🔍 Device detection and diagnostics  
-- 🚀 Automatic bootloader mode switching
-- 📡 Serial port discovery (`-l` flag)
-- 🎯 Zero external dependencies
-- 🛡️ Safe model compatibility checks
+- Firmware flashing with bootloader auto-switch.
+- Calibration register export/import as JSON.
+- Interactive calibration register editor.
+- Guided `calibrate --wizard` flow for target and display calibration.
+- Automatic iterative DISPLAY-only calibration via `calibrate --auto-display-voltage`
+  and `calibrate --auto-display-current` (no external instrument required, uses
+  the trusted DAC as reference).
+- Custom wizard points via `--voltage-min`, `--voltage-max`, `--current-min`, `--current-max`.
+- RTC sync with `sync-time`.
+- Memory preset export/import for M0..M9.
+- Register-map and raw register dumping tools.
 
 ## 📦 Download Pre-built Binaries
 
@@ -28,17 +42,16 @@ Cross-platform tool for flashing firmware on Riden power supply units.
 
 Each release includes SHA-256 checksums for verification. Simply download, extract, and run!
 
-## ⚡ Quick Start
+
+## macOS unsigned binaries
+If you run a release binary downloaded from GitHub Releases, macOS may block it
+because it is not signed with an Apple developer certificate.
+
 ```bash
-# 1. List available serial ports
-./riden-flashtool --list
-
-# 2. Check your device (replace with your port)
-./riden-flashtool /dev/ttyUSB0
-
-# 3. Flash firmware (if needed)  
-./riden-flashtool /dev/ttyUSB0 firmware.bin
+xattr -d com.apple.quarantine ./riden-flashtool
 ```
+
+If needed, also allow it once from System Settings → Privacy & Security.
 
 ## 🛠️ Build from Source
 1. Install [Rust toolchain](https://www.rust-lang.org/tools/install)
@@ -48,35 +61,98 @@ cargo build --release
 # Binary appears at: ./target/release/riden-flashtool
 ```
 
-## 🚀 Usage
-### 📝 Basic Commands
+## ⚡ Quick Start
 ```bash
-# List available serial ports:
-./riden-flashtool -l
+# List serial ports
+./riden-flashtool list
 
-# Get device info (normal mode):
-./riden-flashtool /dev/ttyUSB0
+# Identify the connected PSU
+./riden-flashtool info /dev/tty.usbserial-XXXX
 
-# Flash firmware (auto-detects baudrate):
-./riden-flashtool /dev/ttyUSB0 firmware.bin
-
-# Specify custom baudrate:
-./riden-flashtool /dev/ttyUSB0 firmware.bin --speed 115200
+# Flash firmware
+./riden-flashtool flash /dev/tty.usbserial-XXXX firmware.bin
 ```
 
-### ⚠️ Force Mode (DANGEROUS!)
+## Commands
+```text
+list           List candidate serial ports
+info           Identify the connected device
+flash          Flash firmware
+calibrate      Interactive calibration (register editor, --wizard, --auto-display-voltage, --auto-display-current)
+cal-export     Export calibration registers to JSON
+cal-import     Restore calibration registers from JSON
+sync-time      Set device RTC from host clock
+memory-export  Export M0..M9 memory presets to JSON
+memory-import  Restore M0..M9 memory presets from JSON
+dump-regs      Read a range of holding registers
+register-map   Print the documented Riden Modbus register map
+```
 
-**🛑 WARNING: Use only if you know what you're doing!**
+## 🔧 Calibration
 
-The `--force` flag bypasses model compatibility checks and allows flashing unsupported devices:
+**Always export a backup before modifying calibration registers:**
 
 ```bash
-# Force flash unsupported device (DANGEROUS):
-./riden-flashtool /dev/ttyUSB0 firmware.bin --force
+./riden-flashtool cal-export /dev/tty.usbserial-XXXX --file ./backups/
+```
+
+Restore a saved calibration:
+
+```bash
+./riden-flashtool cal-import /dev/tty.usbserial-XXXX calibration.json
+```
+
+For the full calibration guide — wizard flow, automatic DISPLAY calibration, register
+descriptions, and formulas — see **[docs/calibration.md](docs/calibration.md)**.
+
+## Memory Presets
+Export all memory presets:
+
+```bash
+./riden-flashtool memory-export /dev/tty.usbserial-XXXX --file presets.json
+./riden-flashtool memory-export /dev/tty.usbserial-XXXX --file ./presets/
+```
+
+Restore them later:
+
+```bash
+./riden-flashtool memory-import /dev/tty.usbserial-XXXX presets.json --yes
+```
+
+The JSON file stores `V`, `I`, `OVP`, and `OCP` in real units plus the source
+model id so cross-device restores are explicit.
+
+## RTC Sync
+```bash
+./riden-flashtool sync-time /dev/tty.usbserial-XXXX
+```
+
+The tool reads RTC registers 48..53, writes host time, then verifies the result.
+
+## Register Map
+```bash
+./riden-flashtool register-map
+```
+
+This prints the documented Riden holding-register map along with the internal
+variant table used by the tool.
+
+## 🔩 Firmware Flashing
+
+Flash a firmware file (the tool auto-switches the device into bootloader mode if needed):
+
+```bash
+./riden-flashtool flash /dev/tty.usbserial-XXXX firmware.bin
+```
+
+**⚠️ Force mode (DANGEROUS — bypasses model checks):**
+
+```bash
+./riden-flashtool flash /dev/tty.usbserial-XXXX firmware.bin --force
 ```
 
 **⚠️ CRITICAL WARNINGS:**
-- **May permanently brick your device** if firmware is incompatible
+-- **May permanently brick your device** if firmware is incompatible
 - **No warranty or support** provided for forced operations
 - **Use at your own risk** - you may render your device unusable
 - **Only for advanced users** who understand the consequences
@@ -106,9 +182,35 @@ If device fails to boot after flashing:
 1. **Manual bootloader entry**: Press/hold `ENTER` while powering on unit
 2. Re-run flashtool with firmware file
 
-## 🔧 Troubleshooting
-- `No response from device`:
-  - Verify "Interface" setting is **USB** in PSU menu
-  - Connect directly to computer (avoid USB hubs)
-  - Ensure serial port permissions (Linux: `sudo usermod -aG dialout $USER`)
-- Failed flashing: Retry in bootloader mode (manual method above)
+
+### Custom Baud Rate
+
+Override the default 115200 baud rate:
+
+```bash
+./riden-flashtool --speed 9600 list
+./riden-flashtool --speed 9600 info /dev/tty.usbserial-XXXX
+./riden-flashtool --speed 9600 flash /dev/tty.usbserial-XXXX firmware.bin
+```
+
+## Troubleshooting
+
+**Device not responding:**
+- Verify "Interface" setting is **USB** in PSU menu
+- Connect directly to computer (avoid USB hubs)
+- On Linux, ensure serial port permissions: `sudo usermod -aG dialout $USER`
+- Use `/dev/tty.usbserial-...` on macOS rather than `/dev/cu....`
+
+**Calibration not persistent:**
+- Check that register 54 write succeeded (commit magic `0x1501`)
+- Use `--verbose` to see raw Modbus traffic for debugging
+
+**Calibration taking too long:**
+- The tool now flushes and reopens the port automatically between interactive
+  prompts to prevent buffer stale issues
+
+**Failed firmware flashing:**
+- Try again in bootloader mode (press/hold ENTER while powering on)
+
+## License
+MIT. See `LICENSE.txt`.
